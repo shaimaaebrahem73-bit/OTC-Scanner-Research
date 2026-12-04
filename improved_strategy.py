@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-improved_strategy.py - Gate strategy v3.
+improved_strategy.py - Gate strategy v4 (tuned from measured data).
 
-Fix over v2: the bidding band (40-60) and the quality threshold (70)
-contradicted each other, so every setup was rejected and the backtest
-returned zero signals. v3 uses one score scale (0-100) with one
-quality threshold, and adds explain_entry() so the backtest can
-report exactly which gate rejected each setup.
+v3 produced zero signals because two gates were tighter than the
+market itself (measured with diagnose.py):
+  - gate1 required ADX >= 25 but the median ADX in the data is ~20-25
+  - gate2 required distance from EMA20 <= 0.5 ATR but the median is ~0.8-0.94
 
-Public interface unchanged: analyze_entry(pair, df, threshold)
-still returns a dict or None, so bot.py keeps working.
+v4 tunes only these two thresholds, based on the measured quartiles:
+  MIN_ADX 25 -> 20
+  PROXIMITY_FACTOR 0.5 -> 1.2
+Everything else is unchanged. Public interface unchanged:
+analyze_entry(pair, df, threshold) still returns a dict or None.
 """
 
 import pandas as pd
 
 SELECTED_PAIRS = ("EURUSD", "USDJPY", "AUDCAD")
 
-MIN_ADX = 25.0          # gate 1: trend strength
-PROXIMITY_FACTOR = 0.5  # gate 2: max distance from EMA20 in ATR units
+MIN_ADX = 20.0          # gate 1: tuned from measured adx distribution
+PROXIMITY_FACTOR = 1.2  # gate 2: tuned from measured extension/atr distribution
 MIN_EDGE = 1.5          # gate 5: min edge between bull and bear power
 SEND_SCORE = 70         # gate 7: single quality threshold (0-100 scale)
 WINDOW = 205            # minimum candles for one evaluation
@@ -94,7 +96,6 @@ def explain_entry(pair, df, threshold=SEND_SCORE):
     """
     Like analyze_entry but never returns None silently.
     Returns (signal_or_None, rejection_reason_string).
-    Used by the backtest to count why setups are rejected.
     """
     if df is None or len(df) < WINDOW:
         return None, GATE_NAMES["not_enough_candles"]
